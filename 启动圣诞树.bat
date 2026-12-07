@@ -22,7 +22,7 @@ if not defined PY (
 
 echo 正在启动圣诞星愿的本地服务...
 echo.
-%PY% "server.py" "%~dp0"
+%PY% "%~dp0server.py"
 echo.
 echo 服务已停止，可以关闭这个窗口。
 pause >nul
