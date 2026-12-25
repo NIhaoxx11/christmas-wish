@@ -66,12 +66,35 @@ body[data-spell='true'] .masthead h1{color:#eee8ff;text-shadow:0 0 .18em #9cb8ff
 <script>
 'use strict';
 const $ = id=>document.getElementById(id), stage=$('stage');
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+let reduced=motionPreference.matches;
+motionPreference.addEventListener('change',e=>{
+ reduced=e.matches;
+ if(reduced){yaw=targetYaw;pitch=targetPitch;if(queuedScatter){selectScatter(queuedScatter);queuedScatter=null}blend=mode;figureBlend=1;scatterMix=scatterGoal;figureLook.set(figureLookGoal)}
+});
 let mode=0, blend=0, yaw=0, pitch=0, targetYaw=0, targetPitch=0, burstAt=-10, tick=0, last=0, toastTimer, hand=null, stream=null, starting=false, tracker=null, detecting=false, lastVideo=-1, lastDetection=0, gesture='', votes=0, lastAction=0, lastHandAt=0;
 let currentVP={w:1,h:1,s:1,cy:.25}, pointerStart, mouseAt=0;
 const photos=[];
 function toast(text){const n=$('toast');n.textContent=text;n.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.hidden=true,3600)}
-function setMode(n){n=+!!n;if(n===mode)return;mode=n;burstAt=tick;document.body.dataset.mode=mode?'galaxy':'tree';$('orbitStatus').textContent=mode?'星云展开':'星愿轨道';$('toggle').setAttribute('aria-pressed',String(!!mode));$('toggle').textContent=mode?'✦ 聚回圣诞树':'✦ 撒开星光';if(!gl||!dataCount)$('fallback').textContent=mode?'✨':({tree:'🎄',stocking:'🧦',wreath:'🎀',santa:'🎅',reindeer:'🦌'}[selectedShape])}
+function setMode(n){
+ n=+!!n;if(n===mode)return;
+ queuedScatter=null;
+ if(n){
+  // If the last orbit is still visible, finish gathering before opening the new one.
+  if(!reduced&&blend>.035&&scatterShape!==selectedShape)queuedScatter=selectedShape;
+  else{selectScatter(selectedShape);if(blend<=.035||reduced)scatterMix=scatterGoal;}
+ }
+ mode=n;burstAt=tick;document.body.dataset.mode=mode?'galaxy':'tree';
+ $('orbitStatus').textContent=mode?'星光展开':'星愿轨道';$('toggle').setAttribute('aria-pressed',String(!!mode));
+ $('toggle').textContent=mode?`✦ 聚回${SHAPES[selectedShape][0]}`:'✦ 撒开星光';
+ updateFallback();
+}
+function updateFallback(){
+ if(gl&&document.body.dataset.renderer==='webgl')return;
+ const fallback=$('fallback');
+ fallback.hidden=false;
+ fallback.textContent=mode?'✨':({tree:'🎄',stocking:'🧦',wreath:'🎀',santa:'🎅',reindeer:'🦌'}[selectedShape]);
+}
 $('toggle').onclick=()=>setMode(!mode);
 $('reset').onclick=()=>{setMode(0);chooseFigure('tree',false);targetYaw=Math.round(yaw/6.2831853)*6.2831853;targetPitch=0;closePhoto()};
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('当前浏览器不支持全屏')}catch{toast('当前窗口无法进入全屏')}};
@@ -132,9 +155,28 @@ for(let i=0;i<28;i++){
  figureSpecs.wreath.lines.push([`M${x-tx*7} ${y-ty*7}Q${x+cx*13} ${y+sy*13} ${x+tx*9+cx*4} ${y+ty*9+sy*4}Q${x+cx*4} ${y+sy*4} ${x-tx*7} ${y-ty*7}`, .22]);
 }
 
-const SHAPES={tree:['圣诞树','01 / Starlit Tree'],stocking:['圣诞袜','02 / Crystal Stocking'],wreath:['花环','03 / Winter Wreath'],santa:['圣诞老人','04 / Starlight Santa'],reindeer:['驯鹿','05 / Comet Reindeer']};
+const SHAPES={tree:['圣诞树','01 / Starlit Tree'],stocking:['圣诞袜','02 / Candy Cane Stardust'],wreath:['花环','03 / Evergreen Orbit'],santa:['圣诞老人','04 / Sleighlight Trails'],reindeer:['驯鹿','05 / Antler Constellation']};
 let selectedShape='tree', figureFrom='tree', figureTo='tree', figureClock=0, figureBlend=1,flatFrom=0,flatTo=0;
 let basePositionBuffer=null, transitionBuffer=null, particleRaw=null, figureLoc0=-1,figureLoc1=-1;
+// The tree keeps its original galaxy; the other profiles move these same points along distinct 3D paths.
+const sceneNames=['stocking','wreath','santa','reindeer'];
+const figureLook=new Float32Array(4),figureLookGoal=new Float32Array(4);
+let scatterShape='tree',sceneIndex=0,sceneClock=0,scatterMix=0,scatterGoal=0,queuedScatter=null;
+const treeScatterWeight=()=>1-scatterMix;
+function selectScatter(name){
+ const index=sceneNames.indexOf(name)+1;
+ if(!index){sceneIndex=0;scatterMix=0;}
+ else if(name!==scatterShape||blend<.15){sceneClock=tick;sceneIndex=index;}
+ scatterShape=name;scatterGoal=index?1:0;
+}
+function advanceScatter(dt){
+ const step=1-Math.exp(-dt*10),diff=scatterGoal-scatterMix;
+ scatterMix=Math.abs(diff)<.001?scatterGoal:scatterMix+diff*step;
+ for(let i=0;i<4;i++){
+  const d=figureLookGoal[i]-figureLook[i];figureLook[i]=Math.abs(d)<.001?figureLookGoal[i]:figureLook[i]+d*step;
+ }
+ return treeScatterWeight();
+}
 const figureBuffers=new Map(), figureCpu=new Map();
 function makeFigureGeometry(name){
  if(figureCpu.has(name))return figureCpu.get(name);
@@ -186,12 +228,14 @@ function chooseFigure(name, assemble=true){
   figureCpu.set('transition',bytes);if(!transitionBuffer)transitionBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,transitionBuffer);gl.bufferData(gl.ARRAY_BUFFER,bytes,gl.DYNAMIC_DRAW);
  }
  selectedShape=name;document.body.dataset.figure=name;
+ figureLookGoal.fill(0);const look=sceneNames.indexOf(name);if(look>=0)figureLookGoal[look]=1;
+ if(reduced)figureLook.set(figureLookGoal);
  for(const b of document.querySelectorAll('[data-shape]'))b.setAttribute('aria-pressed',String(b.dataset.shape===name));
  $('figureName').textContent=SHAPES[name][1];
  burstAt=tick;
  figureFrom=inFlight?'transition':previous;figureTo=name;const prevMix=figureBlend*figureBlend*(3-2*figureBlend);flatFrom=flatFrom*(1-prevMix)+flatTo*prevMix;flatTo=name==='tree'?0:1;figureClock=performance.now();figureBlend=reduced?1:0;
  if(gl&&prog&&dataCount){bindFigure(figureLoc0,figureFrom);bindFigure(figureLoc1,figureTo)}
- else $('fallback').textContent={tree:'🎄',stocking:'🧦',wreath:'🎀',santa:'🎅',reindeer:'🦌'}[name];
+ else updateFallback();
 }
 function prepareFigures(){
  if(!gl||!dataCount)return;const names=Object.keys(SHAPES).slice(1);let i=0;
@@ -207,16 +251,100 @@ attribute vec3 style;
 attribute vec2 seed;
 uniform vec2 view;
 uniform float scale, center, yaw, pitch, mixup, time, pop, pixel, morph, flatness;
+uniform vec4 figureLook;
+uniform float sceneBlend, sceneId, sceneAge;
 varying vec3 color;varying vec3 shape;varying float phase;
+const float TAU=6.2831853;
+vec2 rotateXZ(vec2 p,float a){return mat2(cos(a),-sin(a),sin(a),cos(a))*p;}
+// A particle advances along a strand, not just around a fixed resting position.
+// q wraps; the ends are feathered so a particle never jumps while visible.
+float stagePointSize(float radius,float kind,float j){
+  if(kind>1.5&&kind<2.5)return 1.3;
+  if(kind>7.5||(kind>2.5&&kind<3.5))return min(13.,radius*.79);
+  return radius*(kind>6.5?.66:.76)+step(.983,j)*1.2;
+}
+vec3 starlight(vec3 home,out vec3 flowColor,out float flowLight,out float seam){
+  float a=seed.x*TAU,j=seed.y, key=fract(seed.x*127.31+.173);
+  float q=fract(j+sceneAge*(.17+.060*key));
+  float fine=fract(seed.x*47.33+.21), airy=step(.63,key), core=pow(1.-fine,2.);
+  float feather=smoothstep(.018,.15,q)*(1.-smoothstep(.87,.995,q)),body;
+  vec3 mist=vec3(sin(a),cos(a),sin(seed.x*31.44));
+  vec3 end;
+  if(sceneId<1.5){
+    // Two twisted ribbons follow the crook and stem of a candy cane.
+    bool hook=q<.51;
+    float u=hook?q/.51:(q-.51)/.49, v=1.-u;
+    vec2 p0=hook?vec2(.63,.75):vec2(-1.08,.69);
+    vec2 p1=hook?vec2(.88,1.88):vec2(-1.21,-.08);
+    vec2 p2=hook?vec2(-.95,1.46):vec2(-.79,-.93);
+    vec2 p3=hook?vec2(-1.08,.69):vec2(-.42,-1.59);
+    vec2 spine=p0*v*v*v+3.*p1*v*v*u+3.*p2*v*u*u+p3*u*u*u;
+    vec2 tangent=(p1-p0)*v*v+2.*(p2-p1)*u*v+(p3-p2)*u*u;
+    vec2 norm=normalize(vec2(-tangent.y,tangent.x)+vec2(.0001));
+    float twin=step(.50,seed.x)*3.14159265;
+    float twist=q*TAU*2.85+twin-sceneAge*1.7;
+    end=vec3(spine+norm*(.18*cos(twist)),.44*sin(twist));
+    end.xy+=vec2(end.y*.28,.05)+vec2(.07*sin(sceneAge*1.15),.04*cos(sceneAge));
+    body=mix(.105,.93,airy)*(.39+fine);
+    flowColor=mix(vec3(1.,.25,.45),vec3(1.,.82,.68),smoothstep(-.52,.66,cos(twist)));
+  }else if(sceneId<2.5){
+    // Garland branches open at the top. Light runs along both sides from the knot.
+    float sg=seed.x<.50?-1.:1., f=fract(seed.x*11.47);
+    float ang=.32+q*2.65, swell=sin(q*TAU*2.-sceneAge*2.26);
+    float leaves=sin(q*TAU*7.+sg*.5), r=1.43+.185*leaves*(.42+.58*f)+.11*swell;
+    float branch=.24*fract(seed.x*2.)*(.42+.58*abs(leaves));
+    end=vec3(sg*(r+branch)*sin(ang),1.01*(r+branch)*cos(ang)-.12,.49*sin(ang*2.+sg*.70)+.31*swell);
+    body=mix(.145,.79,airy)*(.40+fine);
+    float berry=smoothstep(.68,.94,f)*smoothstep(.04,.57,leaves);
+    flowColor=mix(vec3(.24,.83,.69),vec3(1.,.80,.40),smoothstep(-.25,.65,swell));
+    flowColor=mix(flowColor,vec3(1.,.31,.45),berry*.56);
+  }else if(sceneId<3.5){
+    // The arcs of two sleigh runners and three waves of parcels, all made of light.
+    float lane=step(.50,seed.x), curl=smoothstep(.71,1.,q);
+    float sweep=sin(q*TAU-sceneAge*.87), packet=pow(.5+.5*cos(q*TAU*3.-sceneAge*2.8+lane*.65),4.);
+    end=vec3(-2.04+3.93*q,-.86+1.12*q+.38*sin(q*TAU*.83-.50)+curl*.88+lane*.33,
+             (lane-.5)*.88+.34*sweep);
+    end.y+=packet*(key-.5)*1.05+airy*(.33*sin(q*TAU*2.));
+    body=mix(.125,1.00,airy)*(.37+fine)*(.60+.92*packet);
+    flowColor=mix(vec3(.90,.26,.52),vec3(1.,.77,.40),smoothstep(.09,.75,packet*.70+lane*.29));
+  }else{
+    // Light climbs two antlers, separates into tines, then drifts beyond the tips.
+    float sg=seed.x<.5?-1.:1., branch=floor(fract(seed.x*2.)*4.);
+    float level=.32+branch*.14, u=clamp((q-level)/(1.-level),0.,1.);
+    float stem=.24+1.23*q+.32*q*q;
+    float fork=branch<.5?-1.13:branch<1.5?1.07:branch<2.5?-.58:.55;
+    float swing=.09*sin(q*5.-sceneAge*1.65+sg*.63);
+    end=vec3(sg*(stem+fork*u*u+swing),-1.64+3.17*q-.68*u*u*(1.-step(2.5,branch)),
+             sg*.48*q+.41*u*cos(branch*1.57)+.17*sin(q*6.));
+    body=mix(.128,.82,airy)*(.42+fine)*(1.+u*.24);
+    flowColor=mix(vec3(.35,.63,1.),vec3(.98,.91,.78),smoothstep(.24,.88,q));
+    flowColor=mix(flowColor,vec3(.72,.46,1.),step(2.5,branch)*.39);
+  }
+  end+=mist*body;
+  float train=pow(.5+.5*sin(q*TAU*(sceneId<2.5?2.3:3.1)-sceneAge*3.+key*.9),4.);
+  flowLight=feather*(.60+.54*core+.82*train)*(1.-.48*airy);
+  float delay=.13*j+.08*clamp((home.y+1.8)*.27,0.,1.);
+  float f=smoothstep(delay,.94,mixup);
+  seam=mix(1.,smoothstep(.001,.075,feather),smoothstep(.013,.20,f));
+  return mix(home,end,f)+4.*f*(1.-f)*vec3(.45*sin(a),.32*cos(a),.42*sin(a+q*TAU));
+}
 void main(){
   float kind=style.y; float s=seed.x*6.2831853; vec3 home=mix(home0,home1,morph);vec3 p=mix(home,away,mixup);
-  if(kind<3.5||kind>6.5){
-    p+=vec3(sin(time*1.55+s),cos(time*1.17+s),sin(time*1.29+s))*style.z*(.18+mixup*.88);
+  vec3 flowColor=vec3(1.);float flowLight=0.,seam=1.;
+  bool subject=kind<3.5||kind>6.5;
+  if(subject){
+    float themed=sceneBlend;
+    vec3 wobble=vec3(sin(time*1.55+s),cos(time*1.17+s),sin(time*1.29+s))*style.z;
+    p+=wobble*(.18+mixup*.88);
     p+=normalize(away+vec3(.001))*pop*(.12+seed.y*.52);
     float swirl=mixup*(.20*sin(time*.58+s)+.21*home.y);
     if(kind>6.5){swirl*=.40;}
-    float cs=cos(swirl),sn=sin(swirl);p.xz=vec2(cs*p.x+sn*p.z,-sn*p.x+cs*p.z);
-    float planeMix=flatness*(1.-mixup), faceYaw=mix(yaw,.36*sin(yaw),planeMix),facePitch=pitch*(1.-planeMix*.57);
+    p.xz=rotateXZ(p.xz,swirl);
+    if(themed>0. && mixup>0.){
+      vec3 dust=starlight(home,flowColor,flowLight,seam)+wobble*(.18+mixup*.20);
+      p=mix(p,dust,themed);
+    }
+    float planeMix=flatness*(1.-mixup)+themed*mixup, faceYaw=yaw+atan(sin(.36*sin(yaw)-yaw),cos(.36*sin(yaw)-yaw))*planeMix,facePitch=pitch*(1.-planeMix*.57);
     float c=cos(faceYaw),q=sin(faceYaw);p.xz=vec2(c*p.x+q*p.z,-q*p.x+c*p.z);
     c=cos(facePitch);q=sin(facePitch);p.yz=vec2(c*p.y-q*p.z,q*p.y+c*p.z);
   } else if(kind<4.5){
@@ -241,11 +369,33 @@ void main(){
   if(kind>5.5)alpha=.16+seed.y*.31;
   if(kind>1.5 && kind<2.5)alpha*=(1.-.88*mixup)*(1.-.99*flatness);
   vec3 plasma=mix(vec3(.36,.62,1.),vec3(1.,.30,.68),.5+.5*sin(home.y*1.76+s*.43));
-  float cool=.5+.5*sin(home.x*1.67+home.y*.68+s*.21);
-  vec3 figureTint=mix(vec3(1.,.56,.41),vec3(.25,.57,1.),smoothstep(.23,.73,cool));
-  figureTint=mix(figureTint,vec3(.80,.60,1.),.22+.21*sin(s*1.7));
-  vec3 base=mix(tint,figureTint,flatness*(1.-mixup)*.65*step(2.5,abs(kind-4.)));
-  color=mix(base,plasma,.48*mixup*step(2.5,abs(kind-4.))); shape=vec3(kind,alpha,seed.y);phase=s;
+  vec3 base=tint;
+  if(subject){
+    float figureAmount=clamp(dot(figureLook,vec4(1.)),0.,1.);
+    if(figureAmount>0.){
+      vec3 pearl=vec3(1.,.84,.68),berry=vec3(.91,.29,.42), fir=vec3(.26,.65,.49), copper=vec3(.86,.51,.31);
+      float cuff=max(smoothstep(.33,.51,home.y)*(1.-smoothstep(1.12,1.38,home.y)),.74*step(home.x,-.82)*step(home.y,-.64));
+      float bow=max(smoothstep(.67,1.03,home.y),.47*step(.82,seed.y));
+      float beard=(1.-smoothstep(.61,.92,abs(home.x)))*smoothstep(-.55,-.42,home.y)*(1.-smoothstep(.83,1.09,home.y));
+      float fur=max(.38*smoothstep(.74,.94,seed.y),smoothstep(.92,1.33,home.y));
+      vec3 painted=figureLook.x*mix(berry,pearl,cuff)+figureLook.y*mix(fir,berry,bow)+figureLook.z*mix(berry,pearl,beard)+figureLook.w*mix(copper,pearl,fur);
+      float ink=flatness*(1.-mixup);
+      base=mix(tint,painted/max(.001,figureAmount),.83*figureAmount*ink);
+      alpha*=1.-.29*ink*(1.-step(.86,seed.y));
+    }
+    if(sceneBlend>0.&&mixup>0.){
+      float f=sceneBlend*smoothstep(.13,.94,mixup);
+      base=mix(base,flowColor,f*.92);
+      // Fine point sizing preserves the negative space between strands.
+      float glint=step(.970,seed.y), feature=step(2.5,kind)*(1.-step(3.5,kind))+step(7.5,kind);
+      float pin=stagePointSize(style.x,style.y,seed.y)*persp*pixel;
+      gl_PointSize=clamp(mix(gl_PointSize,pin*(1.+.56*glint),f),1.1,120.);
+      alpha*=mix(1.,flowLight*(.69+.31*glint+.35*feature),f)*mix(1.,seam,sceneBlend);
+    }
+  }
+  float starKind=kind;
+  if(subject&&sceneBlend*mixup>.93&&kind<1.5){starKind=kind>.5||seed.y>.993?3.:0.;}
+  color=mix(base,plasma,.48*mixup*(1.-sceneBlend)*step(2.5,abs(kind-4.)));shape=vec3(starKind,alpha,seed.y);phase=s;
 }`;
 const fragment=`
 precision mediump float;
@@ -268,10 +418,10 @@ void main(){
 }`;
 let prog, dataCount=0, u={};
 function initGL(){
-  if(!gl){$('fallback').hidden=false;toast('此窗口不支持 WebGL，建议用 Chrome 或 Safari 打开网页');return}
+  if(!gl){document.body.dataset.renderer='fallback';$('fallback').hidden=false;toast('此窗口不支持 WebGL，建议用 Chrome 或 Safari 打开网页');return}
   function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
   prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
-  for(const k of ['view','scale','center','yaw','pitch','mixup','time','pop','pixel','morph','flatness'])u[k]=gl.getUniformLocation(prog,k);
+  for(const k of ['view','scale','center','yaw','pitch','mixup','time','pop','pixel','morph','flatness','figureLook','sceneBlend','sceneId','sceneAge'])u[k]=gl.getUniformLocation(prog,k);
   let rng=904;function R(){rng=(1664525*rng+1013904223)>>>0;return rng/4294967296};const TAU=Math.PI*2;
   const db=[]; const colors={pine:[.30,.30,.82],leaf:[.55,.42,.89],ice:[.58,.79,1],aqua:[.28,.80,1],cyan:[.17,.56,1],violet:[.67,.44,1],pearl:[.95,.87,1],gold:[1,.61,.38],cream:[1,.91,.73],red:[1,.44,.62],rose:[1,.57,.80],orchid:[.94,.51,1],snow:[.84,.91,1],floor:[.68,.46,1]};
   function scatter(yHint=0){const ang=R()*TAU, dist=.17+Math.pow(R(),.59)*2.77, y=(R()-.5)*3.72;return [Math.cos(ang)*dist,y*.74+Math.sin(ang+dist*1.55)*.62+yHint*.15,Math.sin(ang)*dist*.71]}
@@ -327,21 +477,32 @@ function initGL(){
 try{initGL()}catch(e){console.error(e);$('fallback').hidden=false;document.body.dataset.renderer='fallback'}
 prepareFigures();
 for(const b of document.querySelectorAll('[data-shape]'))b.addEventListener('click',()=>chooseFigure(b.dataset.shape));
-function project(x,y,z){const {w,h,s,cy}=currentVP;const a=projCos,b=projSin,x1=a*x+b*z,z1=-b*x+a*z,c=pitchCos,d=pitchSin,y1=c*y-d*z1,z2=d*y+c*z1,f=4.65/(4.65-z2);return {x:w/2+x1*f*s,y:h/2-(y1*f-cy)*s,z:z2,sz:f}}
+function project(x,y,z,a=projCos,b=projSin,c=pitchCos,d=pitchSin){const {w,h,s,cy}=currentVP;const x1=a*x+b*z,z1=-b*x+a*z,y1=c*y-d*z1,z2=d*y+c*z1,f=4.65/(4.65-z2);return {x:w/2+x1*f*s,y:h/2-(y1*f-cy)*s,z:z2,sz:f}}
 let resizeNeeded=true,projCos=1,projSin=0,pitchCos=1,pitchSin=0;
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;let dpi=Math.max(.8,Math.min(devicePixelRatio||1,1.18,Math.sqrt(990000/(w*h))));stage.width=Math.round(w*dpi);stage.height=Math.round(h*dpi);currentVP={w,h,dpi,s:Math.min(w*.248,h*(w<700?.136:.141),Math.max(45,(h-215)*.224)),cy:w<700?-.21:-.25};if(gl)gl.viewport(0,0,stage.width,stage.height);resizeNeeded=false}
 window.addEventListener('resize',()=>resizeNeeded=true);
 function render(ms){
   const dt=last?Math.min((ms-last)/1000,.095):0;last=ms;tick=ms/1000;if(resizeNeeded)resize();const {w,h,s,cy,dpi}=currentVP;
   if(!reduced&&!pointerStart&&!hand&&ms-mouseAt>1100)targetYaw+=dt*.095;
-  yaw+=(targetYaw-yaw)*(1-Math.exp(-dt*7.8));pitch+=(targetPitch-pitch)*(1-Math.exp(-dt*8.2));blend+=(mode-blend)*(1-Math.exp(-dt*(reduced?35:3.8)));
+  yaw+=(targetYaw-yaw)*(1-Math.exp(-dt*7.8));pitch+=(targetPitch-pitch)*(1-Math.exp(-dt*8.2));
+  const treeWeight=advanceScatter(dt);
+  if(reduced)blend=mode;
+  else{
+   const goal=queuedScatter?0:mode, speed=goal?2.50+treeWeight*1.30:3.8;
+   blend+=(goal-blend)*(1-Math.exp(-dt*speed));if(Math.abs(goal-blend)<.001)blend=goal;
+   if(queuedScatter&&blend<=.035){selectScatter(queuedScatter);scatterMix=scatterGoal;queuedScatter=null;}
+  }
   if(figureBlend<1)figureBlend=Math.min(1,Math.max(0,(ms-figureClock)/650));
   projCos=Math.cos(yaw);projSin=Math.sin(yaw);pitchCos=Math.cos(pitch);pitchSin=Math.sin(pitch);
-  if(gl&&prog&&dataCount){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform2f(u.view,w,h);gl.uniform1f(u.scale,s);gl.uniform1f(u.center,cy);gl.uniform1f(u.yaw,yaw);gl.uniform1f(u.pitch,pitch);gl.uniform1f(u.mixup,blend);const morph=figureBlend*figureBlend*(3-2*figureBlend),flat=flatFrom*(1-morph)+flatTo*morph;gl.uniform1f(u.morph,morph);gl.uniform1f(u.flatness,flat);gl.uniform1f(u.time,reduced?0:tick);gl.uniform1f(u.pop,reduced?0:Math.max(0,1-(tick-burstAt)*2.2));gl.uniform1f(u.pixel,dpi*Math.min(1.12,Math.max(.57,s/115)));gl.drawArrays(gl.POINTS,0,dataCount)}
+  if(gl&&prog&&dataCount){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform2f(u.view,w,h);gl.uniform1f(u.scale,s);gl.uniform1f(u.center,cy);gl.uniform1f(u.yaw,yaw);gl.uniform1f(u.pitch,pitch);gl.uniform1f(u.mixup,blend);gl.uniform4fv(u.figureLook,figureLook);gl.uniform1f(u.sceneBlend,scatterMix);gl.uniform1f(u.sceneId,sceneIndex);gl.uniform1f(u.sceneAge,reduced?.8:Math.max(0,tick-sceneClock));const morph=figureBlend*figureBlend*(3-2*figureBlend),flat=flatFrom*(1-morph)+flatTo*morph;gl.uniform1f(u.morph,morph);gl.uniform1f(u.flatness,flat);gl.uniform1f(u.time,reduced?0:tick);gl.uniform1f(u.pop,reduced?0:Math.max(0,1-(tick-burstAt)*2.2)*(mode?treeWeight:1));gl.uniform1f(u.pixel,dpi*Math.min(1.12,Math.max(.57,s/115)));gl.drawArrays(gl.POINTS,0,dataCount)}
+  const photoPlane=(1-treeWeight)*blend, yawPhase=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+  const photoDelta=.36*Math.sin(yawPhase)-yawPhase;
+  const photoYaw=yawPhase+Math.atan2(Math.sin(photoDelta),Math.cos(photoDelta))*photoPlane,photoPitch=pitch*(1-photoPlane*.57);
+  const photoCos=Math.cos(photoYaw),photoSin=Math.sin(photoYaw),photoPitchCos=Math.cos(photoPitch),photoPitchSin=Math.sin(photoPitch);
   for(const ph of photos){
     const sin=reduced?0:Math.sin(tick*1.26+ph.a)*.055;
     const x=ph.ax*(ph.r*(1-blend)+ph.gr*blend),z=ph.az*(ph.r*(1-blend)+.60*blend),y=ph.y*(1-blend)+ph.y*1.09*blend+sin;
-    const p=project(x,y,z), sz=(.53+.48*blend)*p.sz*Math.min(1.13,Math.max(.69,s/110));
+    const p=project(x,y,z,photoCos,photoSin,photoPitchCos,photoPitchSin), sz=(.53+.48*blend)*p.sz*Math.min(1.13,Math.max(.69,s/110));
     ph.pos=p;ph.btn.style.transform=`translate3d(${(p.x-29).toFixed(1)}px,${(p.y-34).toFixed(1)}px,0) scale(${sz.toFixed(3)}) rotate(${ph.rot.toFixed(1)}deg)`;const zLevel=Math.round((p.z+3)*100), faded=p.z<-.20&&blend<.22;if(zLevel!==ph.lastZ){ph.btn.style.zIndex=zLevel;ph.lastZ=zLevel}if(faded!==ph.lastFade){ph.btn.style.opacity=faded?'.35':'1';ph.lastFade=faded}
   }
   magic.frame(ms,w,h,dpi);
@@ -513,7 +674,7 @@ const magic = (()=>{
  const interior=path('M-127 -8 Q-109 -28 -74 -27 Q-3 -18 33 -27 Q68 -40 85 -91 Q101 -110 122 -104 Q143 -92 170 -87 M-103 25 Q-72 12 -42 16 Q17 34 54 11 Q83 -14 87 -53 M-137 -9 Q-154 -11 -167 -28 M-95 25 -123 55 -154 73 M55 16 68 51 110 82');
  const outline=[[-170,-36],[-145,-15],[-128,-21],[-104,-30],[-70,-30],[-40,-24],[-5,-21],[28,-30],[52,-49],[68,-75],[83,-103],[102,-118],[125,-113],[149,-102],[177,-87],[150,-74],[125,-77],[102,-57],[92,-37],[75,-6],[49,24],[19,31],[-8,28],[-42,28],[-77,39],[-105,35],[-126,23],[-164,97],[-149,76],[-121,62],[73,47],[105,73],[129,91],[145,35],[165,24],[199,-201],[190,-188],[174,-183],[164,-203],[148,-189],[149,-153],[128,-134],[105,-134],[85,-148],[76,-182],[62,-160],[45,-202],[33,-198],[21,-179],[8,-193]];
  function size(w1,h1,d){if(w===w1&&h===h1&&dpi===d)return;w=w1;h=h1;dpi=d||1;
-  for(const [can,ctx,density] of [[sky,sc,Math.min(1,dpi)],[fx,c,dpi],[back,bg,Math.min(.66,dpi)]]){can.width=Math.round(w*density);can.height=Math.round(h*density);ctx.setTransform(density,0,0,density,0,0)}
+  for(const [can,ctx,density] of [[sky,sc,Math.min(1,dpi)],[fx,c,dpi],[back,bg,Math.min(.66,dpi)]]){if(!ctx)continue;can.width=Math.round(w*density);can.height=Math.round(h*density);ctx.setTransform(density,0,0,density,0,0)}
   if(bg){skyBackdrop();prism.bands(0,bg);winterSky.backdrop(bg)}lastSky=-100000;
  }
  function glow(g,x,y,r,rgb,a,mid=.26){if(a<=0||r<1)return;
@@ -567,7 +728,7 @@ const magic = (()=>{
   const pts=[[.08,.36],[.13,.32],[.18,.36],[.23,.30],[.28,.31],[.78,.59],[.82,.65],[.91,.61],[.94,.68]];
   sc.strokeStyle='rgba(160,195,255,.24)';sc.lineWidth=.65;sc.beginPath();for(let i=0;i<pts.length;i++){const [x,y]=pts[i];if(i===0||i===5)sc.moveTo(x*w,y*h);else sc.lineTo(x*w,y*h)}sc.stroke();
   for(const [x,y] of pts){glow(sc,x*w,y*h,17,'135,188,255',.20);twinkle(sc,x*w,y*h,2.2,.60,'186,216,255')}
-  if(blend>.15){sc.save();sc.globalAlpha=.19+blend*.30;prism.baseDisk(t,false);sc.restore()}snow(sc,t,false);winterSky.meteors(sc,t);
+  drawScatterDisk(t,false);snow(sc,t,false);winterSky.meteors(sc,t);
  }
  const prism=(()=>{
   let xseed=36921;const pr=()=>{xseed=(Math.imul(xseed,1664525)+1013904223)>>>0;return xseed/4294967296};
@@ -653,7 +814,7 @@ const magic = (()=>{
    }
    c.restore();
   }
-  function wave(t){const since=t-burstAt;if(since<0||since>1.36||reduced)return;
+  function wave(t){const since=t-burstAt;if(since<0||since>1.36||reduced||(mode&&scatterShape!=='tree'))return;
    const {x,y,s}=coords(),cy=y-s*.91, rad=Math.min(w*.58,s*3.41),f=1-(1-since/1.36)**2.7,a=(1-since/1.36)**1.6;
    c.save();c.globalCompositeOperation='source-over';
    for(let j=0;j<2;j++){const g=Math.max(.04,f-j*.12);const ring=new Path2D();ring.ellipse(x,cy,rad*g,rad*g*(.37+j*.11),-.23+j*.28,0,TAU);softLine(c,ring,palette[mode?2:j],a*(.66-j*.22),1.8-j*.5,14)}
@@ -860,16 +1021,21 @@ const magic = (()=>{
   let queued=0;function prepare(){sprite(queued++);if(queued<8){if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:350});else setTimeout(prepare,40)}}
   if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:180});else setTimeout(prepare,35);
   function set(on){if(on===playing)return;playing=on;document.body.dataset.santa=String(on);sBtn.setAttribute('aria-pressed',String(on));$('santaText').textContent=on?'再飞一次':'圣诞快递'}
-  function fly(){if($('lightbox').open)return;start=performance.now()/1000;next();status.textContent='圣诞老人和三只驯鹿正在经过星河';set(true)}
+  let manualStart=-Infinity;
+  function fly(){if($('lightbox').open)return;start=manualStart=performance.now()/1000;next();status.textContent='圣诞老人和三只驯鹿正在经过星河';set(true)}
   function next(){if(clock0>=0)autoSlot=Math.max(autoSlot,Math.floor((start-clock0-16)/between)+1)}
   sBtn.addEventListener('click',fly);
   function draw(g,now){
    if(clock0<0)clock0=now;
    const autoAt=clock0+16+autoSlot*between;
-   if(!reduced&&now>=autoAt&&now-start>T){start=now;autoSlot++;set(true)}
+   if(!reduced&&now>=autoAt&&now-start>T){
+    autoSlot=Math.floor((now-clock0-16)/between)+1;
+    if(selectedShape==='tree'&&scatterMix<.01){start=now;set(true)}
+   }
    const time=now-start;
    if(time>T){set(false);return}
-   const p=clamp(time/T), upper=w<600, scale=clamp(w/900,upper?.56:.68,1.36), size=scale;
+   if(scatterMix>.01&&blend>.12&&start!==manualStart){set(false);return}
+   const p=reduced?.53:clamp(time/T), upper=w<600, scale=clamp(w/900,upper?.56:.68,1.36), size=scale;
    const x=reduced?w*.60:-w*.16+p*w*1.41+130*size, y=h*(.325-.116*Math.sin(p*Math.PI)-.045*p)+Math.min(89,h*.116)+(reduced?0:Math.sin(p*22)*5);
    if(!reduced&&(x<-110||x>w+260*size))return;
    const idx=reduced?3:(Math.floor(time*15)%8+8)%8, tilt=reduced?-.06:-.14+.24*p+Math.sin(p*20)*.022;
@@ -890,7 +1056,12 @@ const magic = (()=>{
  function play(){if($('lightbox').open)return;begin=performance.now();document.body.dataset.spell='true';btn.setAttribute('aria-pressed','true');$('spellText').textContent='再施一次';$('magicStatus').textContent='呼神护卫已召唤';}
  btn.onclick=play;
  window.addEventListener('keydown',e=>{if(!e.repeat&&e.code==='KeyM'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)){e.preventDefault();play()}});
- function frame(ms,w1,h1,d){if(!sc||!c||!w1||!h1)return;size(w1,h1,d);const t=reduced?0:ms/1000;if(ms-lastSky>=31){skyFrame(t);lastSky=ms}c.clearRect(0,0,w,h);if(blend>.15){c.save();c.globalAlpha=.28+blend*.29;prism.baseDisk(t,true);c.restore()}prism.helix(t);prism.flares(t);drawGlints(t);prism.wave(t);snow(c,t,true);santaFlight.draw(c,ms/1000);c.save();c.globalAlpha=.49;winterSky.bigSnow(c,t);c.restore();
+ function drawScatterDisk(t,front){
+  const opacity=treeScatterWeight();if(blend<=.15||opacity<=.02)return;
+  const g=front?c:sc;g.save();g.globalAlpha=(front?.28+blend*.29:.19+blend*.30)*opacity;prism.baseDisk(t,front);g.restore();
+ }
+ function frame(ms,w1,h1,d){if(!w1||!h1)return;size(w1,h1,d);const t=reduced?0:ms/1000;if(sc&&ms-lastSky>=31){skyFrame(t);lastSky=ms}if(!c)return;c.clearRect(0,0,w,h);drawScatterDisk(t,true);prism.helix(t);prism.flares(t);drawGlints(t);prism.wave(t);
+  snow(c,t,true);santaFlight.draw(c,ms/1000);c.save();c.globalAlpha=.49;winterSky.bigSnow(c,t);c.restore();
   if(begin<0)return;let u=Math.max(0,(ms-begin)/1000);if(u>=7.35){begin=-1;document.body.dataset.spell='false';btn.setAttribute('aria-pressed','false');$('spellText').textContent='呼神护卫';return}
   if(reduced)u=2.4;
   const da=smooth(.28,1.45,u)*(1-smooth(4.72,6.65,u)),ra=smooth(.0,.60,u)*(1-smooth(5.6,7.34,u));const p=position(u);
