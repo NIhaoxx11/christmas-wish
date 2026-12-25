@@ -48,6 +48,18 @@ body[data-spell='true'] .masthead h1{color:#eee8ff;text-shadow:0 0 .18em #9cb8ff
 @media(max-width:390px){.shape-bar{top:65px;gap:1px}.shape-bar button{padding:5px 6px;font-size:10px}.masthead .eyebrow{font-size:8px}.masthead h1{font-size:clamp(38px,11.3vw,49px)}}
 @media(max-height:580px) and (min-width:540px){.shape-bar{top:55px}.masthead{bottom:96px}.masthead h1{font-size:46px}.dock{bottom:11px}.dock .tip{display:none}.preview{top:69px}.masthead .eyebrow{display:none}#magicCaption{bottom:151px}}
 
+
+#pageRecord{position:fixed;z-index:8;top:119px;left:50%;transform:translateX(-50%);display:flex;justify-content:center;pointer-events:none}
+#recordPage{pointer-events:auto;display:flex;align-items:center;gap:6px;min-height:30px;padding:5px 11px;border:1px solid #d6a6bf56;border-radius:999px;background:#170f1eea;color:#f9e7ef;font-size:11px;white-space:nowrap}
+#recordPage .record-dot{width:8px;height:8px;border-radius:50%;border:1px solid #ffadd0;display:inline-block;flex:none}
+#recordPage[data-record="recording"]{background:#432138;border-color:#ff9baf80}#recordPage[data-record="recording"] .record-dot{border:0;border-radius:2px;background:#ff8ba6;box-shadow:0 0 8px #ff8ba680}
+#recordTime{font-variant-numeric:tabular-nums;color:#ffe4b9}#recordTime:empty{display:none}
+#recordResult{width:min(440px,calc(100% - 26px));max-width:none;max-height:calc(100dvh - 24px);padding:17px;background:#1d1324;border-color:#e9bb9b50;color:#fbe8dd;overflow:auto}
+#recordResult::backdrop{background:#080511b8}#recordResult h2{font-size:18px;margin:0 0 4px}#recordMessage{font-size:12px;line-height:1.5;margin:0 0 10px;color:#d8c0cc}
+#recordVideo{display:block;width:100%;max-height:min(61dvh,530px);min-height:80px;background:#080510;border-radius:10px;object-fit:contain}
+.record-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.record-actions a,.record-actions button{display:inline-flex;align-items:center;justify-content:center;padding:8px 10px;min-height:36px;border:1px solid #d7a4aa65;border-radius:999px;background:#30213b;color:#f9eaf0;text-decoration:none;font-size:12px}.record-actions #recordDownload{background:#ffd6b0;color:#321f2d;font-weight:650}.record-actions #recordDownload[hidden]{display:none}.record-actions a:focus-visible{outline:2px solid #ffdeb0;outline-offset:3px}
+@media(max-width:700px){#pageRecord{top:103px}#recordPage{min-height:34px;padding-inline:12px}}@media(max-height:580px) and (min-width:540px){#pageRecord{top:90px}}
+
 </style>
 </head>
 <body data-mode="tree" data-spell="false" data-santa="false" data-figure="tree"><div id="atmosphere" aria-hidden="true"><canvas id="auroraBackdrop"></canvas></div><canvas id="sky" aria-hidden="true"></canvas><div class="skyGlow" aria-hidden="true"></div><canvas id="spellFx" aria-hidden="true"></canvas><canvas id="stage" aria-label="可拖动旋转的圣诞粒子树"></canvas><div id="fallback" hidden aria-hidden="true">🎄</div><div id="photos"></div><div class="shell" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -63,6 +75,10 @@ body[data-spell='true'] .masthead h1{color:#eee8ff;text-shadow:0 0 .18em #9cb8ff
 <div class="dock"><div class="festive-actions"><button id="spell" type="button" aria-pressed="false" title="召唤守护神（M）"><svg viewBox="0 0 20 20" aria-hidden="true"><path stroke-linecap="round" d="m4 16 9-9m0-5v3m0 4v3M8 7h3m4 0h3M5 4v4M3 6h4m9 7v4m-2-2h4"/></svg><span id="spellText">呼神护卫</span><kbd aria-hidden="true">M</kbd></button><button id="santa" type="button" aria-pressed="false" title="让圣诞老人和驯鹿再飞一次"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h12v10H4zM3 5h14v4H3zM10 5v12m0-12C7 5 5 3.4 6.1 2.3 7.3 1.2 9.2 2.1 10 5Zm0 0c3 0 5-1.6 3.9-2.7C12.7 1.2 10.8 2.1 10 5Z"/></svg><span id="santaText">圣诞快递</span></button></div><p class="tip" id="tip">拖动旋转 · 点击背景或按空格切换</p><div class="tray"><button class="primary" id="toggle" aria-pressed="false">✦ 撒开星光</button><button id="add">＋ 挂照片</button><button id="reset">回到初始</button><div class="divider"></div><button class="icon" id="fullscreen" aria-label="切换全屏" title="切换全屏"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M7 17H3v-4m10 4h4v-4"/></svg></button></div></div>
 <input id="photoInput" type="file" multiple accept="image/*" aria-label="选取本地照片"><div id="toast" role="status" hidden></div><span id="santaStatus" role="status"></span><span id="magicStatus" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></span>
 <dialog id="lightbox" aria-label="照片预览"><img class="portrait" id="portrait" alt="圣诞树照片"><div class="dialogbar"><span id="photoCaption">圣诞星愿</span><div class="photoControls"><button id="prevPhoto" type="button" aria-label="上一张">‹</button><button id="nextPhoto" type="button" aria-label="下一张">›</button><button id="closePhoto" type="button">关闭照片</button></div></div></dialog>
+<div id="pageRecord"><button id="recordPage" type="button" aria-label="录制页面" aria-pressed="false"><span class="record-dot" aria-hidden="true"></span><span id="recordLabel">录制</span><span id="recordTime" aria-hidden="true"></span></button></div>
+<dialog id="recordResult" aria-labelledby="recordTitle"><h2 id="recordTitle">录制完成</h2><p id="recordMessage" role="status">MP4 视频 · 未录制声音</p><video id="recordVideo" controls playsinline preload="metadata" aria-label="录制视频预览"></video><div class="record-actions"><a id="recordDownload" hidden>下载 MP4</a><button id="recordAgain" type="button">重新录制</button><button id="recordClose" type="button">关闭</button></div></dialog>
+<script src="./mp4-muxer.js" defer></script>
+<script src="./page-recorder.js" defer></script>
 <script>
 'use strict';
 const $ = id=>document.getElementById(id), stage=$('stage');
@@ -98,7 +114,7 @@ function updateFallback(){
 $('toggle').onclick=()=>setMode(!mode);
 $('reset').onclick=()=>{setMode(0);chooseFigure('tree',false);targetYaw=Math.round(yaw/6.2831853)*6.2831853;targetPitch=0;closePhoto()};
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('当前浏览器不支持全屏')}catch{toast('当前窗口无法进入全屏')}};
-window.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&!$('lightbox').open&&!/^(BUTTON|INPUT)$/.test(document.activeElement?.tagName)){e.preventDefault();setMode(!mode)}});
+window.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&!$('lightbox').open&&!$('recordResult').open&&!/^(BUTTON|INPUT)$/.test(document.activeElement?.tagName)){e.preventDefault();setMode(!mode)}});
 stage.addEventListener('pointerdown',e=>{if(e.button!==0)return;pointerStart={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:targetYaw,pitch:targetPitch,moved:false};mouseAt=performance.now();stage.setPointerCapture(e.pointerId)});
 stage.addEventListener('pointermove',e=>{const p=pointerStart;if(!p||p.id!==e.pointerId)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;if(Math.hypot(dx,dy)>5)p.moved=true;if(p.moved){targetYaw=p.yaw+dx*.008;targetPitch=Math.max(-.43,Math.min(.43,p.pitch+dy*.004));mouseAt=performance.now()}});
 stage.addEventListener('pointerup',e=>{if(pointerStart?.id!==e.pointerId)return;if(!pointerStart.moved)setMode(!mode);pointerStart=null});stage.addEventListener('pointercancel',()=>pointerStart=null);
@@ -478,7 +494,8 @@ try{initGL()}catch(e){console.error(e);$('fallback').hidden=false;document.body.
 prepareFigures();
 for(const b of document.querySelectorAll('[data-shape]'))b.addEventListener('click',()=>chooseFigure(b.dataset.shape));
 function project(x,y,z,a=projCos,b=projSin,c=pitchCos,d=pitchSin){const {w,h,s,cy}=currentVP;const x1=a*x+b*z,z1=-b*x+a*z,y1=c*y-d*z1,z2=d*y+c*z1,f=4.65/(4.65-z2);return {x:w/2+x1*f*s,y:h/2-(y1*f-cy)*s,z:z2,sz:f}}
-let resizeNeeded=true,projCos=1,projSin=0,pitchCos=1,pitchSin=0;
+let resizeNeeded=true,projCos=1,projSin=0,pitchCos=1,pitchSin=0, pageRecorder=null;
+window.addEventListener('DOMContentLoaded',()=>{pageRecorder=window.ChristmasRecorder?.setup({readViewport:()=>currentVP,getPhotos:()=>photos,notify:toast});if(!pageRecorder)$('pageRecord').hidden=true;});
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;let dpi=Math.max(.8,Math.min(devicePixelRatio||1,1.18,Math.sqrt(990000/(w*h))));stage.width=Math.round(w*dpi);stage.height=Math.round(h*dpi);currentVP={w,h,dpi,s:Math.min(w*.248,h*(w<700?.136:.141),Math.max(45,(h-215)*.224)),cy:w<700?-.21:-.25};if(gl)gl.viewport(0,0,stage.width,stage.height);resizeNeeded=false}
 window.addEventListener('resize',()=>resizeNeeded=true);
 function render(ms){
@@ -503,9 +520,10 @@ function render(ms){
     const sin=reduced?0:Math.sin(tick*1.26+ph.a)*.055;
     const x=ph.ax*(ph.r*(1-blend)+ph.gr*blend),z=ph.az*(ph.r*(1-blend)+.60*blend),y=ph.y*(1-blend)+ph.y*1.09*blend+sin;
     const p=project(x,y,z,photoCos,photoSin,photoPitchCos,photoPitchSin), sz=(.53+.48*blend)*p.sz*Math.min(1.13,Math.max(.69,s/110));
-    ph.pos=p;ph.btn.style.transform=`translate3d(${(p.x-29).toFixed(1)}px,${(p.y-34).toFixed(1)}px,0) scale(${sz.toFixed(3)}) rotate(${ph.rot.toFixed(1)}deg)`;const zLevel=Math.round((p.z+3)*100), faded=p.z<-.20&&blend<.22;if(zLevel!==ph.lastZ){ph.btn.style.zIndex=zLevel;ph.lastZ=zLevel}if(faded!==ph.lastFade){ph.btn.style.opacity=faded?'.35':'1';ph.lastFade=faded}
+    ph.pos=p;ph.btn.style.transform=`translate3d(${(p.x-29).toFixed(1)}px,${(p.y-34).toFixed(1)}px,0) scale(${sz.toFixed(3)}) rotate(${ph.rot.toFixed(1)}deg)`;const zLevel=Math.round((p.z+3)*100), faded=p.z<-.20&&blend<.22;if(zLevel!==ph.lastZ){ph.btn.style.zIndex=zLevel;ph.lastZ=zLevel}if(faded!==ph.lastFade){ph.btn.style.opacity=faded?'.35':'1';ph.lastFade=faded}p.displayScale=sz;p.faded=faded;
   }
   magic.frame(ms,w,h,dpi);
+  pageRecorder?.frame(ms,w,h);
   if(detecting)submitHand(ms);
   requestAnimationFrame(render);
 }
@@ -645,7 +663,7 @@ function useMarks(marks,ms){
   if(kind==='open'||kind==='move'){if(ms-mouseAt>330){targetYaw=(x-.5)*2.9+Math.round(yaw/6.2831853)*6.2831853;targetPitch=Math.max(-.32,Math.min(.32,(y-.5)*.85))}}
   const cursor=$('cursor');cursor.hidden=kind!=='pinch'||$('lightbox').open;cursor.style.left=`${x*innerWidth-11.5}px`;cursor.style.top=`${y*innerHeight-11.5}px`;
   if(gesture!==kind){gesture=kind;votes=1}else votes++;
-  if(votes<3)return;
+  if(votes<3||$('recordResult').open)return;
   if(ms-lastAction<400&&kind!=='pinch')return;
   if(kind==='open'&&mode===0&&!$('lightbox').open){setMode(1);lastAction=ms}
   if(kind==='fist'){if($('lightbox').open){closePhoto();lastAction=ms}else if(mode===1){setMode(0);lastAction=ms}}
@@ -1022,7 +1040,7 @@ const magic = (()=>{
   if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:180});else setTimeout(prepare,35);
   function set(on){if(on===playing)return;playing=on;document.body.dataset.santa=String(on);sBtn.setAttribute('aria-pressed',String(on));$('santaText').textContent=on?'再飞一次':'圣诞快递'}
   let manualStart=-Infinity;
-  function fly(){if($('lightbox').open)return;start=manualStart=performance.now()/1000;next();status.textContent='圣诞老人和三只驯鹿正在经过星河';set(true)}
+  function fly(){if($('lightbox').open||$('recordResult').open)return;start=manualStart=performance.now()/1000;next();status.textContent='圣诞老人和三只驯鹿正在经过星河';set(true)}
   function next(){if(clock0>=0)autoSlot=Math.max(autoSlot,Math.floor((start-clock0-16)/between)+1)}
   sBtn.addEventListener('click',fly);
   function draw(g,now){
@@ -1053,7 +1071,7 @@ const magic = (()=>{
   return {draw};
  })();
 
- function play(){if($('lightbox').open)return;begin=performance.now();document.body.dataset.spell='true';btn.setAttribute('aria-pressed','true');$('spellText').textContent='再施一次';$('magicStatus').textContent='呼神护卫已召唤';}
+ function play(){if($('lightbox').open||$('recordResult').open)return;begin=performance.now();document.body.dataset.spell='true';btn.setAttribute('aria-pressed','true');$('spellText').textContent='再施一次';$('magicStatus').textContent='呼神护卫已召唤';}
  btn.onclick=play;
  window.addEventListener('keydown',e=>{if(!e.repeat&&e.code==='KeyM'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)){e.preventDefault();play()}});
  function drawScatterDisk(t,front){
